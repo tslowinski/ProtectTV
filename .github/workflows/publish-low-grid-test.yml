@@ -1,0 +1,43 @@
+name: Publish Protect TV Low Grid APK
+
+on:
+  push:
+    branches: [publish/low-grid-test-1.3.3]
+    paths: [.github/workflows/publish-low-grid-test.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download, verify, and publish the existing APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_TAG: test-1.3.3-low-grid
+          SOURCE_COMMIT: 2660e092af1709cf765012e2fdc2242fa872c855
+          APK: ProtectTV-1.3.3-LowGrid-Test.apk
+          ARTIFACT_ID: '18355599136'
+          ARCHIVE_SHA256: 80dc2c3852924f33d0fe1e1576a0da8f77a49cd58a20467ec708d1210e8c4a03
+        run: |
+          set -euo pipefail
+          if gh release view "$TEST_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release view "$TEST_TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets \
+              | jq -e --arg apk "$APK" '.isPrerelease and any(.assets[]; .name == $apk and .size > 0)' >/dev/null
+            exit 0
+          fi
+          archive="$RUNNER_TEMP/protecttv-low-grid.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" \
+            --output "$archive"
+          printf "%s  %s\n" "$ARCHIVE_SHA256" "$archive" | sha256sum --check
+          unzip -p "$archive" "$APK" > "$APK"
+          test -s "$APK"
+          unzip -tq "$APK"
+          sha256sum "$APK"
+          gh release create "$TEST_TAG" "$APK" --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_COMMIT" --prerelease --title "Protect TV 1.3.3 Low Grid Test" \
+            --notes "Gotowy APK z buildu 53028316335. Zainstaluj go obok oryginalnego Protect TV 1.3.3. W Protect TV Low Test włącz Live video in grid i Prefer Low streams in live grid. Porównaj tę samą siatkę kamer na TCL."
